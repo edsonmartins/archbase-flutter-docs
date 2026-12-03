@@ -56,43 +56,19 @@ Esses singletons são intencionalmente públicos — a lib é **agnóstica de DI
 
 ## Setup do AuthService
 
+Contra o backend Archbase (archbase-security 4.x), use o serviço pronto:
+
 ```dart
-class MeuAuthService extends ArchbaseAuthService<SimpleArchbaseUser> {
-  MeuAuthService({required super.apiClient, required super.tokens});
-
-  @override
-  Future<ArchbaseAuthResult<SimpleArchbaseUser>> performLogin({
-    required String username,
-    required String password,
-  }) async {
-    final response = await apiClient.postJson<Map<String, dynamic>>(
-      '/auth/login',
-      {'username': username, 'password': password},
-      (json) => json,
-    );
-    final data = response.orThrow();
-    return ArchbaseAuthResult(
-      user: SimpleArchbaseUser(
-        id: data['userId'] as String,
-        email: data['email'] as String,
-        displayName: data['name'] as String,
-      ),
-      accessToken: data['accessToken'] as String,
-      refreshToken: data['refreshToken'] as String,
-    );
-  }
-
-  @override
-  Future<ArchbaseAuthResult<SimpleArchbaseUser>> performRefresh(
-    String refreshToken,
-  ) async {
-    // Mesmo padrão de performLogin, usando o endpoint de refresh
-    throw UnimplementedError();
-  }
-}
+final auth = ArchbaseSecurityAuthService<SimpleArchbaseUser>(
+  apiClient: ArchbaseBootstrap.api,
+  tokens: ArchbaseTokenHolder(ArchbaseBootstrap.storage),
+  userFromJson: SimpleArchbaseUser.fromJson,
+);
+await auth.init();
+ArchbaseBootstrap.setAuthService(auth);
 ```
 
-O resto da lógica (persistência de token, refresh coordenado em 401, biometria opcional) está pronta em `ArchbaseAuthService` — você só implementa `performLogin` e `performRefresh`.
+Login, refresh (`/api/v1/auth/refresh-token`), logout, MFA, seleção de tenant e troca de senha já estão implementados. Para IdP externo e para outros backends, veja [Auth](../services/auth).
 
 ## Próximo passo
 

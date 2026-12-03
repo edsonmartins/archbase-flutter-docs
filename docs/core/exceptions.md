@@ -20,38 +20,42 @@ Toda exceção da lib estende essa. Catch genérico funciona, mas é melhor catc
 
 ## `ApiException`
 
-Erros HTTP normalizados pelo `ArchbaseErrorInterceptor`. Pega 4xx/5xx, timeouts, sem conexão.
+Erros HTTP normalizados pelo `ArchbaseErrorInterceptor`: 4xx/5xx, timeouts, sem conexão. Lê o corpo do archbase-error-handling (`{code, message, fieldErrors, globalErrors}`) e as recusas do login (`{error, message}`).
 
 ```dart
 try {
   await repo.create(payload);
+} on TooManyRequestsException catch (e) {
+  showError('Aguarde ${e.retryAfterSeconds ?? 0} s');
 } on ApiException catch (e) {
-  if (e.statusCode == 400 && e.fieldErrors.isNotEmpty) {
-    // Erros de validação por campo: {"email": ["formato inválido"], ...}
-    for (final entry in e.fieldErrors.entries) {
-      showError('${entry.key}: ${entry.value.join(', ')}');
+  if (e.hasFieldErrors) {
+    for (final f in e.fieldErrors) {
+      showError('${f.field}: ${f.message}');   // field vem de `property`
     }
   } else {
-    showError(e.message);  // mensagem amigável em pt-BR
+    showError(e.message);
   }
 }
 ```
 
 Campos:
 - `statusCode` — `int?` (null para timeouts/sem conexão)
-- `message` — string amigável (já localizada via `ArchbaseLocalizations.current`)
-- `fieldErrors` — `Map<String, List<String>>` (validação de form)
-- `raw` — payload bruto do servidor, se houver
+- `message` — mensagem do backend ou, sem ela, texto localizado via `ArchbaseLocalizations.current`
+- `code` — código do erro: `code` do corpo ou, nas recusas do login, `error` quando tem forma de código (ex.: `TENANT_SELECTION_REQUIRED`)
+- `fieldErrors` — `List<ApiFieldError>` (`field`, `message`, `code`, `rejectedValue`)
+- `globalErrors` — `List<ApiGlobalError>` (`code`, `message`)
+- `responseData` — corpo bruto da resposta
+
+`TooManyRequestsException` (429) estende `ApiException` com `retryAfterSeconds`, lido do corpo ou do header `Retry-After`. Com `ApiResponse`, os mesmos dados estão em `fieldErrors`, `globalErrors`, `code` e `retryAfterSeconds`.
 
 ## `AuthException`
 
-Disparada pelo `ArchbaseAuthService` quando login falha, refresh falha, ou sessão expira.
+Lançada pelo `ArchbaseAuthService` quando o login ou o refresh falham. Subtipos: `InvalidCredentialsException` (401), `AccountLockedException` (excesso de tentativas, com `retryAfter`), `CredentialsExpiredException`, `RefreshFailedException` e, no `ArchbaseSecurityAuthService`, `MfaRequiredException` e `TenantSelectionRequiredException` — ver [Auth](../services/auth).
 
 ```dart
 try {
-  await auth.login(username: '...', password: '...');
+  await auth.login({'email': '...', 'password': '...'});
 } on AuthException catch (e) {
-  // e.message já tá em pt-BR ("Credenciais inválidas", "Sessão expirada", ...)
   showError(e.message);
 }
 ```

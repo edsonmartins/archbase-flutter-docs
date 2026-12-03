@@ -53,9 +53,11 @@ final created = await api.postJson<Cliente>(
 
 Quando você plugou um `AuthService` via `ArchbaseBootstrap.setAuthService(...)`, o cliente automaticamente:
 
-- Adiciona `Authorization: Bearer <token>` em todas as requisições
-- Se receber **401**, tenta refresh do token e re-tenta a requisição
-- Se o refresh falhar, dispara `AuthException` (sua tela pode reagir e redirecionar para login)
+- Adiciona `Authorization: Bearer <token>` em todas as requisições, exceto em `ArchbaseConfig.publicPaths` (as rotas anônimas do archbase-security)
+- Manda `X-TENANT-ID` com o tenant do claim `tenantId` do token (sem token, o de `ArchbaseConfig.tenantId`)
+- Se receber **401**, renova a sessão uma vez (refresh token ou, no `ArchbaseOidcAuthService`, nova troca com o IdP) e repete a requisição
+- Se a renovação falhar, faz logout local (`onLoggedOut` emite; sua tela redireciona para o login). 403 de permissão (`ACCESS_DENIED` etc.) propaga sem deslogar
+- `extra['__noAuthRetry'] = true` numa requisição desliga a renovação para ela
 
 Não precisa fazer nada manual — basta ter chamado `setAuthService`.
 
